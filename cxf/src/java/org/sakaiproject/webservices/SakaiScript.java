@@ -51,6 +51,7 @@ import org.sakaiproject.calendar.api.CalendarEdit;
 import org.sakaiproject.calendar.api.CalendarEvent;
 import org.sakaiproject.calendar.api.CalendarEventEdit;
 import org.sakaiproject.calendar.api.RecurrenceRule;
+import org.sakaiproject.entity.api.EntityTransferrer;
 import org.sakaiproject.entity.api.ResourceProperties;
 import org.sakaiproject.entity.api.ResourcePropertiesEdit;
 import org.sakaiproject.event.api.UsageSession;
@@ -4272,16 +4273,68 @@ public class SakaiScript extends AbstractWebService {
                 throw new RuntimeException("WS copySiteContent(): Permission denied. Must be super user to copy template site content.");
             }
 
-            siteService.getSite(sourcesiteid);
+            Site sourceSite = siteService.getSite(sourcesiteid);
             Site site = siteService.getSite(destinationsiteid);
 
-            siteManageService.importToolContent(sourcesiteid, site, false);
+            Map<String, List<String>> toolsToImport = new HashMap<>();
+            for (SitePage page : sourceSite.getPages()) {
+                for (ToolConfiguration toolConfig : page.getTools()) {
+                    toolsToImport.put(toolConfig.getToolId(), Collections.singletonList(sourcesiteid));
+                }
+            }
+
+            Map<String, Map<String, List<String>>> toolOptions = new HashMap<>();
+            if (toolsToImport.containsKey("sakai.gradebookng")) {
+                Map<String, List<String>> gradebookOptions = new HashMap<>();
+                gradebookOptions.put(sourcesiteid,
+                        new ArrayList<>(Collections.singletonList(EntityTransferrer.COPY_SETTINGS_OPTION)));
+                toolOptions.put("sakai.gradebookng", gradebookOptions);
+            }
+
+            List<LtiPlacementTitle> ltiTitles = new ArrayList<>();
+            for (ToolConfiguration tool : site.getTools("sakai.basiclti")) {
+                ltiTitles.add(new LtiPlacementTitle(tool));
+            }
+
+            // Lessons needs cleanup to replace the empty placements created by copySite.
+            // Run synchronously so success is returned after the content import finishes.
+            siteManageService.importToolsIntoSite(site, new ArrayList<>(toolsToImport.keySet()),
+                    toolsToImport, new HashMap<>(), toolOptions, true);
+
+            if (!ltiTitles.isEmpty()) {
+                // Importers may add Lessons navigation. Restore titles on a fresh site edit.
+                Site importedSite = siteService.getSite(destinationsiteid);
+                for (LtiPlacementTitle title : ltiTitles) {
+                    ToolConfiguration tool = importedSite.getTool(title.placementId);
+                    if (tool == null) {
+                        throw new IllegalStateException("LTI placement missing after content import: " + title.placementId);
+                    }
+                    tool.setTitle(title.toolTitle);
+                    tool.getContainingPage().setTitle(title.pageTitle);
+                    tool.getContainingPage().setTitleCustom(title.pageTitleCustom);
+                }
+                siteService.save(importedSite);
+            }
 
         } catch (Exception e) {
             log.error("WS copySiteContent(): " + e.getClass().getName() + " : " + e.getMessage(), e);
             return e.getClass().getName() + " : " + e.getMessage();
         }
         return "success";
+    }
+
+    private static final class LtiPlacementTitle {
+        private final String placementId;
+        private final String toolTitle;
+        private final String pageTitle;
+        private final boolean pageTitleCustom;
+
+        private LtiPlacementTitle(ToolConfiguration tool) {
+            placementId = tool.getId();
+            toolTitle = tool.getTitle();
+            pageTitle = tool.getContainingPage().getTitle();
+            pageTitleCustom = tool.getContainingPage().getTitleCustom();
+        }
     }
 
     /**
