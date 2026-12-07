@@ -42,8 +42,6 @@ import org.sakaiproject.grading.api.GradingService;
 import org.sakaiproject.log.api.LogConfigurationManager;
 import org.sakaiproject.lti.api.LTIService;
 import org.sakaiproject.messagebundle.api.MessageBundleService;
-import org.sakaiproject.profile2.logic.ProfileLogic;
-import org.sakaiproject.profile2.logic.SakaiProxy;
 import org.sakaiproject.site.api.SiteService;
 import org.sakaiproject.sitemanage.api.SiteManageService;
 import org.sakaiproject.thread_local.api.ThreadLocalManager;
@@ -62,13 +60,12 @@ import org.sakaiproject.lessonbuildertool.LessonBuilderAccessAPI;
 import org.sakaiproject.tool.assessment.shared.api.questionpool.QuestionPoolServiceAPI;
 import org.sakaiproject.userauditservice.api.UserAuditRegistration;
 import org.sakaiproject.userauditservice.api.UserAuditService;
-import org.sakaiproject.memory.api.MemoryService;
 import org.sakaiproject.db.api.SqlService;
 import org.sakaiproject.importer.api.ImportService;
 
-import javax.jws.WebMethod;
-import javax.jws.WebService;
-import javax.servlet.http.HttpServletRequest;
+import jakarta.jws.WebMethod;
+import jakarta.jws.WebService;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Created by jbush on 2/11/14.
@@ -117,10 +114,7 @@ public class AbstractWebService {
     protected UserAuditRegistration userAuditRegistration;
     protected UserAuditService userAuditService;
     protected SiteManageService siteManageService;
-    protected MemoryService memoryService;
     protected ImportService importService;
-    protected ProfileLogic profileLogic;
-    protected SakaiProxy sakaiProxy;
 
     /**
      * Get the Session related to the given sessionid
@@ -332,11 +326,6 @@ public class AbstractWebService {
     }
 
     @WebMethod(exclude = true)
-    public void setMemoryService(MemoryService memoryService) {
-        this.memoryService = memoryService;
-    }
-    
-    @WebMethod(exclude = true)
     public void setSqlService(SqlService sqlService) {
         this.sqlService = sqlService;
     }
@@ -365,16 +354,4 @@ public class AbstractWebService {
     public void setSiteManageService(SiteManageService siteManageService) {
         this.siteManageService = siteManageService;
     }
-
-    @WebMethod(exclude = true)
-    public void setProfileLogic(ProfileLogic profileLogic) {
-        this.profileLogic = profileLogic;
-    }
-
-    @WebMethod(exclude = true)
-    public void setSakaiProxy(SakaiProxy sakaiProxy) {
-        this.sakaiProxy = sakaiProxy;
-    }
-
-
 }

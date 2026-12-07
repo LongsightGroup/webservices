@@ -23,34 +23,35 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import javax.jws.WebMethod;
-import javax.jws.WebParam;
-import javax.jws.WebService;
-import javax.jws.soap.SOAPBinding;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
-import javax.xml.XMLConstants;
+import jakarta.jws.WebMethod;
+import jakarta.jws.WebParam;
+import jakarta.jws.WebService;
+import jakarta.jws.soap.SOAPBinding;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.apache.commons.lang3.StringUtils;
 import org.sakaiproject.exception.IdUnusedException;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SiteService.SelectionType;
 import org.sakaiproject.site.api.SiteService.SortType;
 import org.sakaiproject.tool.api.Session;
+import org.sakaiproject.tool.assessment.data.ifc.questionpool.QuestionPoolDataIfc;
 import org.sakaiproject.tool.assessment.facade.AssessmentFacade;
 import org.sakaiproject.tool.assessment.facade.AssessmentTemplateFacade;
 import org.sakaiproject.tool.assessment.facade.PublishedAssessmentFacade;
-import org.sakaiproject.tool.assessment.facade.QuestionPoolFacade;
 import org.sakaiproject.tool.assessment.qti.constants.QTIVersion;
 import org.sakaiproject.tool.assessment.qti.util.XmlUtil;
 import org.sakaiproject.tool.assessment.samlite.api.QuestionGroup;
 import org.sakaiproject.tool.assessment.services.assessment.AssessmentService;
 import org.sakaiproject.tool.assessment.services.assessment.PublishedAssessmentService;
 import org.sakaiproject.tool.assessment.services.qti.QTIService;
+import org.sakaiproject.util.Xml;
 import org.w3c.dom.Document;
 import org.xml.sax.SAXException;
 
@@ -67,6 +68,13 @@ public class TestsAndQuizzes extends AbstractWebService {
 
     private static final String CAN_DELETE_ANY = "assessment.deleteAssessment.any";
     private static final String CAN_DELETE_OWN = "assessment.deleteAssessment.own";
+
+	private void requireImportAdministrator(String sessionId) {
+		Session session = establishSession(sessionId);
+		if (StringUtils.isBlank(session.getUserId()) || !securityService.isSuperUser(session.getUserId())) {
+			throw new SecurityException("Assessment import requires a Sakai administrator");
+		}
+	}
 
 	/** 
 	 * createAssessmentFromText - WS Endpoint, exposing the SamLite createImportedAssessment()
@@ -97,7 +105,7 @@ public class TestsAndQuizzes extends AbstractWebService {
             @WebParam(name = "description", partName = "description") @QueryParam("description") String description,
             @WebParam(name = "template", partName = "template") @QueryParam("template") String template,
             @WebParam(name = "textdata", partName = "textdata") @QueryParam("textdata") String textdata) {
-        Session session = establishSession(sessionid);
+		requireImportAdministrator(sessionid);
 		Document document = null;
 
 		QuestionGroup questionGroup = samLiteService.parse(formattedText.escapeHtml(title, false), formattedText.escapeHtml(description, false), formattedText.escapeHtml(textdata, false));
@@ -135,7 +143,7 @@ public class TestsAndQuizzes extends AbstractWebService {
             @WebParam(name = "siteid", partName = "siteid") @QueryParam("siteid") String siteid,
             @WebParam(name = "siteproperty", partName = "siteproperty") @QueryParam("siteproperty") String siteproperty,
             @WebParam(name = "xmlstring", partName = "xmlstring") @QueryParam("xmlstring") String xmlstring) {
-        Session session = establishSession(sessionid);
+		requireImportAdministrator(sessionid);
 		Document document = null;
 		InputStream inputStream = null;
 
@@ -144,10 +152,7 @@ public class TestsAndQuizzes extends AbstractWebService {
 
 			inputStream = new ByteArrayInputStream(bytes);
 
-			DocumentBuilderFactory builderFactory = DocumentBuilderFactory.newInstance();
-			builderFactory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-			builderFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-			builderFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+			DocumentBuilderFactory builderFactory = Xml.createSecureDocumentBuilderFactory(false);
 			builderFactory.setNamespaceAware(true);
 			DocumentBuilder documentBuilder = builderFactory.newDocumentBuilder();
 			document = documentBuilder.parse(inputStream);
@@ -195,7 +200,7 @@ public class TestsAndQuizzes extends AbstractWebService {
             @WebParam(name = "siteid", partName = "siteid") @QueryParam("siteid") String siteid,
             @WebParam(name = "siteproperty", partName = "siteproperty") @QueryParam("siteproperty") String siteproperty,
             @WebParam(name = "xmlfile", partName = "xmlfile") @QueryParam("xmlfile") String xmlfile) {
-        Session session = establishSession(sessionid);
+        requireImportAdministrator(sessionid);
 		Document document = null;
 
 		try {
@@ -336,15 +341,13 @@ public class TestsAndQuizzes extends AbstractWebService {
 		return null;
 	}
 
-	/** 
-	 * poolAttachmentReport - Makes a report of all attachments included in one specified question pool. Optionally, fix the broken attachments making a copy of them in a new context.
+	/**
+	 * Reports the attachments in question pools owned by the authenticated caller.
 	 *
-	 * @param	String sessionId			the id of a valid session for user owner of the pool (NOT admin user)
-	 * @param	String user					the user EID we want to look into their question pools
-	 * @param	Long poolId					poolId for searching only in a single pool. Null searches in all pools of the userId.
-	 * @param	String contextToReplace		a site ID where user has access to, so broken attachments will be copied there and replaced in pool  
-	 * @return	String	       		 		a report of the attachments at every pool of the current user and the actions done on them 
-	 * 
+	 * @param sessionId the pool owner's session ID
+	 * @param user the pool owner's EID
+	 * @param poolId the pool ID, or blank to report on all pools owned by the caller
+	 * @return the attachment report for the selected pools
 	 */
 	@WebMethod
 	@Path("/poolAttachmentReport")
@@ -353,13 +356,11 @@ public class TestsAndQuizzes extends AbstractWebService {
 	public String poolAttachmentReport(
 		@WebParam(name = "sessionId", partName = "sessionId") @QueryParam("sessionId") String sessionId,
 		@WebParam(name = "user", partName = "user") @QueryParam("user") String user,
-		@WebParam(name = "poolId", partName = "poolId") @QueryParam("poolId") String poolId,
-		@WebParam(name = "contextToReplace", partName = "contextToReplace") @QueryParam("contextToReplace") String contextToReplace)
+		@WebParam(name = "poolId", partName = "poolId") @QueryParam("poolId") String poolId)
 	{
-		establishSession(sessionId);
+		Session session = establishSession(sessionId);
 
-		ArrayList<Long> poolIds = new ArrayList<Long>();
-		StringBuilder resultado = new StringBuilder();
+		List<Long> poolIds = new ArrayList<>();
 		
 		log.debug("WS TestsAndQuizzes.poolAttachmentReport(): user - " + user);
 		
@@ -374,27 +375,27 @@ public class TestsAndQuizzes extends AbstractWebService {
 			return "";
 		}
 
-		if (contextToReplace.isEmpty()) contextToReplace=null;
-		
-		if (!poolId.isEmpty()) {
-			poolIds.add(new Long(poolId));
+		if (StringUtils.isBlank(userId) || !userId.equals(session.getUserId())) {
+			return "";
+		}
+
+		if (StringUtils.isNotBlank(poolId)) {
+			poolIds.add(Long.valueOf(poolId));
 		}
 		else 
 		{
-			List<?> qpif = questionPoolServiceImpl.getAllPools(userId);
-			for (int i=0;i<qpif.size();i++)
-			{
-				QuestionPoolFacade qp = (QuestionPoolFacade) qpif.get(i);
-				poolIds.add(qp.getQuestionPoolId());
+			List<?> pools = questionPoolServiceImpl.getAllPools(userId);
+			for (Object pool : pools) {
+				poolIds.add(((QuestionPoolDataIfc) pool).getQuestionPoolId());
 			}
 		}
 
-		//Calling the new report function in QuestionPoolService.
-		for (Long pId: poolIds) {
-			resultado.append(questionPoolServiceImpl.getUserPoolAttachmentReport(userId, pId, contextToReplace));
+		StringBuilder report = new StringBuilder();
+		for (Long selectedPoolId : poolIds) {
+			report.append(questionPoolServiceImpl.getUserPoolAttachmentReport(userId, selectedPoolId));
 		}
 
-		return resultado.toString();
+		return report.toString();
 	}
 
 	/**

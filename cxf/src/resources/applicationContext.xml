@@ -261,11 +261,8 @@
         <property name="siteManageService" ref="org.sakaiproject.sitemanage.api.SiteManageService.webservice"/>
         <property name="ltiService" ref="org.sakaiproject.lti.api.LTIService"/>
         <property name="clusterService" ref="org.sakaiproject.cluster.api.ClusterService"/>
-        <property name="memoryService" ref="org.sakaiproject.memory.api.MemoryService"/>
         <property name="sqlService" ref="org.sakaiproject.db.api.SqlService"/>
         <property name="importService" ref="org.sakaiproject.importer.api.ImportService"/>
-        <property name="profileLogic" ref="org.sakaiproject.profile2.logic.ProfileLogic"/>
-        <property name="sakaiProxy" ref="org.sakaiproject.profile2.logic.SakaiProxy"/>
     </bean>
 
     <bean id="org.sakaiproject.webservices.Assignments" class="org.sakaiproject.webservices.Assignments" parent="org.sakaiproject.webservices.AbstractWebService" />
@@ -289,6 +286,8 @@
     <bean id="org.sakaiproject.webservices.SakaiGradebook" class="org.sakaiproject.webservices.SakaiGradebook" parent="org.sakaiproject.webservices.AbstractWebService" >
     </bean>
     <bean id="org.sakaiproject.webservices.Pathify" class="org.sakaiproject.webservices.Pathify" parent="org.sakaiproject.webservices.AbstractWebService" />
-    <bean id="org.sakaiproject.webservices.WSLongsight" class="org.sakaiproject.webservices.WSLongsight" parent="org.sakaiproject.webservices.AbstractWebService" />
+    <bean id="org.sakaiproject.webservices.WSLongsight" class="org.sakaiproject.webservices.WSLongsight" parent="org.sakaiproject.webservices.AbstractWebService">
+        <property name="cacheManager" ref="org.sakaiproject.ignite.SakaiCacheManager"/>
+    </bean>
 
 </beans>

@@ -8,7 +8,6 @@ import org.json.JSONArray;
 import org.sakaiproject.api.app.messageforums.SynopticMsgcntrItem;
 import org.sakaiproject.api.app.messageforums.SynopticMsgcntrManager;
 import org.sakaiproject.api.app.messageforums.cover.SynopticMsgcntrManagerCover;
-import org.sakaiproject.api.common.edu.person.SakaiPerson;
 import org.sakaiproject.authz.api.AuthzGroup;
 import org.sakaiproject.authz.api.Member;
 import org.sakaiproject.authz.api.Role;
@@ -40,7 +39,6 @@ import org.sakaiproject.grading.api.model.Gradebook;
 import org.sakaiproject.importer.api.ImportDataSource;
 import org.sakaiproject.importer.api.ResetOnCloseInputStream;
 import org.sakaiproject.lti.api.LTIService;
-import org.sakaiproject.memory.api.Cache;
 import org.sakaiproject.site.api.Group;
 import org.sakaiproject.site.api.Site;
 import org.sakaiproject.site.api.SitePage;
@@ -62,20 +60,21 @@ import org.sakaiproject.user.api.UserEdit;
 import org.sakaiproject.user.api.UserNotDefinedException;
 import org.sakaiproject.util.ArrayUtil;
 import org.sakaiproject.util.Xml;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
-import javax.jws.WebMethod;
-import javax.jws.WebParam;
-import javax.jws.WebService;
-import javax.jws.soap.SOAPBinding;
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.QueryParam;
+import jakarta.jws.WebMethod;
+import jakarta.jws.WebParam;
+import jakarta.jws.WebService;
+import jakarta.jws.soap.SOAPBinding;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import java.io.ByteArrayInputStream;
-import java.io.File;
 import java.io.FileInputStream;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -114,6 +113,7 @@ public class WSLongsight extends AbstractWebService {
 	private static final String SESSION_ATTR_NAME_ORIGIN = "origin";
 	private static final String SESSION_ATTR_VALUE_ORIGIN_WS = "sakai-axis";
 	private static final String ID_EID_CACHE = "org.sakaiproject.user.api.UserDirectoryService";
+	private CacheManager cacheManager;
 
 	/* 
 	 * Copied from edu-services/sections-service/sections-impl/sakai/model/src/java/org/sakaiproject/component/section/sakai/CourseImpl.java
@@ -4039,9 +4039,17 @@ public class WSLongsight extends AbstractWebService {
 	}
 
 	@WebMethod(exclude = true)
+	public void setCacheManager(CacheManager cacheManager) {
+		this.cacheManager = cacheManager;
+	}
+
+	@WebMethod(exclude = true)
 	private boolean clearCache(String cacheName) {
-		Cache cache = memoryService.getCache(cacheName);
-		cache.removeAll();
+		Cache cache = cacheManager.getCache(cacheName);
+		if (cache == null) {
+			return false;
+		}
+		cache.clear();
 		return true;
 	}
 
